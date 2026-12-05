@@ -1,70 +1,63 @@
-# 命令、平台差异与仓库约定
+# 平台操作、资源与工具保护
 
-本文件只放具体命令与平台差异。判据在主干用"可观测行为"表述，不要反过来把命令名当规则。
+## 分别查贡献指南和模板
 
-## 仓库约定文件查找顺序（闸门三）
+贡献指南按 `CONTRIBUTING.md` → `.github/CONTRIBUTING.md` → `docs/CONTRIBUTING.md` 查找，结合实际语言版本与作用域读取。**找到指南仍须独立查 PR 模板**：`.github/PULL_REQUEST_TEMPLATE.md`、`.github/pull_request_template.md` 或实际模板目录；多模板选适用者。必要时另查 issue 模板与模块约定，不能用一个文件代替另一类要求。
 
-依次查找，命中即停：
+## 候选查重与主线
 
-1. `CONTRIBUTING.md`
-2. `.github/CONTRIBUTING.md`
-3. `docs/CONTRIBUTING.md`
-4. `.github/PULL_REQUEST_TEMPLATE.md`
-5. `.github/pull_request_template.md`
-
-各仓库命名可能不同（如 `CONTRIBUTING_zh.md`、`.github/ISSUE_TEMPLATE/`），以实际存在者为准。
-
-## 闸门一：候选核查（GitHub 类平台示例）
-
-名额判据与在途 PR 统计命令见 `quota.md`，此处不重复。
-
-```
-# 候选：易上手 / 缺陷 / 求帮助
-gh issue list --repo {owner}/{repo} --state open --label "good first issue"
-
-# 单条核查：指派人、认领留言、更新时间、关联 PR
-gh issue view <n> --repo {owner}/{repo} --comments
-
-# 查重
-gh issue list --repo {owner}/{repo} --search "<关键词>" --state all
-gh pr list --repo {owner}/{repo} --search "<关键词>" --state all
+```bash
+gh issue view <n> --repo <owner/repo> --comments
+gh issue list --repo <owner/repo> --search "<症状关键词>" --state all
+gh pr list --repo <owner/repo> --search "<症状或模块关键词>" --state all
 ```
 
-目标主线核实：
+指派、关联 PR 与认领须读实际内容；更新时间只是阅读线索。推送前再次搜索同问题与改动模块，不仅依赖文件名匹配。先核实默认分支与工作区状态，再在独立分支/worktree 基于目标主线工作；不把旧构建或本地旧主线当最新。
 
-```
-git fetch origin
-git switch -c fix/<slug> origin/<默认分支>
-# 读实现 / 跑最小复现 / 跑相关测试
-```
-
-## 闸门二：文件级回滚
-
-```
-git checkout <基线commit> -- <实现文件>   # 取回基线版本
-# 跑新增测试，确认失败
-git checkout HEAD -- <实现文件>           # 恢复修复版本
-git status --short                        # 确认工作区与开始时一致
+```bash
+git fetch <上游远端>
+git switch -c fix/<slug> <上游远端>/<默认分支>
 ```
 
-## 闸门五：推送与创建
+## 安全反向验证
 
+优先用独立临时 worktree：基于记录的基线，保留同一组新增测试与必要测试设施，不带入修复实现，跑回归并与修复结果比较。新测试若依赖新接口，区分编译失败与真正触发原缺陷，不能把任意失败称作有效反向验证。
+
+确需在当前工作区取回基线文件时，先记录 `git status`、文件哈希并备份修复内容到仓库外，取得对应授权；恢复逻辑放在 `finally`/trap 中。仅替换相关生产实现，保留新增测试，结束后比较文件与工作区状态。未提交补丁不能用 `HEAD` 覆盖恢复；不使用暂存回退或注释测试。
+
+## 发布与状态核实
+
+核实仓库、fork 远端、分支、默认分支和授权后，默认正式 PR：
+
+```bash
+git push -u <自己的fork远端> <branch>
+gh pr create --repo <上游owner/repo> --head <fork-owner>:<branch> --base <默认分支> --title "<终稿标题>" --body-file <正文文件>
 ```
-git push -u origin <branch>
-gh pr create --draft --base <默认分支> --title "<标题>" --body-file <正文文件>
-```
 
-- 正文较长时用 `--body-file`，临时文件放仓库外，用完即删。
-- 撞车复核：`gh pr list --repo {owner}/{repo} --search "<改动文件名>" --state open`。
-- 冲突解决后：`git rebase origin/<默认分支>`，逐块保留双方逻辑，随后跑两侧测试。
+只有用户明确要求才加 `--draft`；规则更新不授权转换已有 PR。正文短可内联，长则用仓库外临时文件，按已授权任务范围创建并用完清理。提交消息用 HEREDOC，具体参数以当前工具约束为准。
 
-## 凭据范围
+配套 `gh issue create`、正文关联更新和必要认领评论包含在同一批授权中；先确认 PR 成功，再使用返回的真实编号。写入结果不确定先只读核实，避免重复创建；权限不足或真实限制按 `quota.md` 处理，不反复试探。
 
-推送、创建 PR、触发流水线可能需要不同授权。先用只读方式核对当前凭据覆盖范围，缺一项就补齐，不要靠反复重试试探。
+已有 PR 在原分支创建新提交；需要同步主干时保留双方逻辑，冲突后分别验证受影响行为。历史操作与 review 锚点按 `review.md`，不默认 rebase/force push。
+
+推送、创建 PR 与触发流水线可能需要不同凭据范围，先只读核对，缺项再补；不输出/落盘凭据，不改全局 Git 配置。核对远端 head，再从 PR 检查识别对应新 run；可用 `gh run watch <实际run-id> --exit-status` 跟进，未结束不能宣布通过。
 
 ## 平台差异
 
-- 无草稿态 PR 的平台：先把正文准备完整交用户在网页端提交，不要代建正式交付物。
-- 无指派人机制的平台：把"是否已有指派人"换成"评论区是否已有人表态在做"。
-- 无标签机制的平台：把标签筛选换成关键词检索。
-- 默认分支、分支保护、审批重置规则各仓库不同，以仓库页面声明为准。
+- 无指派人机制时读取认领留言；无标签时用关键词，不强行套用 GitHub 界面。
+- 默认分支、保护规则和审批重置以仓库声明为准。用户要求草稿但平台不支持时说明差异并确认状态，不自动改正式。
+
+## 重任务资源保护
+
+- 编译、全仓类型检查或重测试前读取主机空闲提交内存、运行环境的内存/交换限制和当前占用，再设预算/并发；不照抄其他机器阈值，不改全局 WSL、容器或系统配置硬跑。
+- 共享依赖与缓存，重任务串行。Go/Node 堆预算和编译并发不能限制 C 编译器、链接器或整棵进程树；可用时对自有任务设进程树硬限制，并监测主机余量。
+- 每次任务记录唯一进程组、Job 或容器标识，使用 `finally`/trap 定向清理，只终止本次自有进程；不泛匹配杀进程或结束用户服务。
+- 内部截止早于外层工具超时，预留取消与退出确认时间；外层先杀守护程序可能留下子进程，未确认取消完成不启动下一重任务。
+- 异常退出先核对进程、内存与日志；没有 OOM 证据不断言内存耗尽，不加堆预算或反复重试掩盖失败。保留中断结果，资源不足报告未验证项并取得替代安排；本机与远端 CI 分别记录。
+
+## 浏览器和自动化证据
+
+- 只用当前获准工具；能力/权限限制如实报告，不换设备/工具绕过，不提取凭据。
+- 输入与页面更新分开观察，用新快照或可见状态确认结果，不把过早 DOM 读取当最终行为。
+- Enter 自动化没触发点击时先对照未改动原生按钮，核对事件和实际结果；对照也失败就记录工具缺口，不为迎合工具加重复键盘处理。
+- 指针、键盘、成功、边界与恢复按实际结果分别记录；源码、SSR、mock、截图单独不能代替真实 UI 验证。
